@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Такси Solo</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#111418;--card:#1c2028;--tx:#f2f4f7;--mu:#8b93a1;--ac:#dff25a;--on:#1b2230;--rd:#ff6b6b;--bd:#2a2f3a;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme="light"]{--bg:#f4f5f7;--card:#fff;--tx:#14171c;--mu:#6b7280;--on:#14171c;--rd:#d93a3a;--bd:#e2e5ea}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f4f5f7;--card:#fff;--tx:#14171c;--mu:#6b7280;--on:#14171c;--rd:#d93a3a;--bd:#e2e5ea}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px 16px 110px}
+h1{font-size:26px;margin:8px 0 2px}h2{font-size:22px;margin:8px 0 14px}
+.mu{color:var(--mu);font-size:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:16px;margin:12px 0}
+.hero{background:var(--ac);color:var(--on);border:0}
+.hero .mu{color:#4a5260}
+.big{font-size:32px;font-weight:800;margin:4px 0}
+button,input,select{font:inherit;border-radius:14px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);padding:12px;width:100%}
+button{background:var(--ac);color:var(--on);font-weight:700;border:0;cursor:pointer}
+button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
+.row{display:flex;gap:8px;margin:8px 0}.row>*{flex:1;min-width:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cell{background:var(--bg);border-radius:14px;padding:12px}.cell b{display:block;font-size:18px;margin-top:2px}
+.line{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--bd)}
+.pos{color:var(--ac)}.neg{color:var(--rd)}
+:root[data-theme="light"] .pos{color:#4d7a00}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--bd)}
+nav button{background:transparent;color:var(--mu);padding:10px 4px;font-size:14px}
+nav button.on{background:var(--ac);color:var(--on)}
+.hide{display:none}
+label{display:block;font-size:13px;color:var(--mu);margin:8px 0 4px}
+</style>
+</head>
+<body>
+<main>
+<section id="v-home">
+  <h1>Привет, Константин</h1>
+  <div class="mu" id="shiftState"></div>
+  <div class="card hero" id="goalCard"></div>
+  <div class="card" id="shiftCard"></div>
+</section>
+
+<section id="v-fin" class="hide">
+  <h2>Финансы</h2>
+  <div class="row"><button class="sec" data-p="week">Неделя</button><button class="sec" data-p="month">Месяц</button><button class="sec" data-p="custom">Период</button></div>
+  <div class="row"><div><label>С</label><input type="date" id="from"></div><div><label>По</label><input type="date" id="to"></div></div>
+  <div class="card"><div class="mu">Остаётся на руках</div><div class="big pos" id="net">0,00 Br</div>
+    <div class="line"><span>Выручка</span><b id="rev">0,00 Br</b></div>
+    <div class="line"><span>Расходы</span><b class="neg" id="exp">0,00 Br</b></div>
+    <div class="grid" style="margin-top:10px">
+      <div class="cell"><span class="mu">Маржа</span><b id="mar">0%</b></div>
+      <div class="cell"><span class="mu">В день</span><b id="perDay">0,00 Br</b></div>
+      <div class="cell"><span class="mu">За смену</span><b id="perShift">0,00 Br</b></div>
+      <div class="cell"><span class="mu">На км</span><b id="perKm">0,00 Br</b></div>
+    </div></div>
+  <div class="card"><div class="mu">Смены за период</div><div id="hist"></div></div>
+</section>
+
+<section id="v-exp" class="hide">
+  <h2>Расходы вне смены</h2>
+  <div class="card">
+    <label>Категория</label>
+    <select id="cat"><option>Заправка</option><option>Мойка</option><option>Ремонт</option><option>ТО и масло</option><option>Налоги и взносы ИП</option><option>Другое</option></select>
+    <label>Сумма, Br</label><input id="esum" type="number" inputmode="decimal" step="0.01" placeholder="0,00">
+    <label>Дата</label><input id="edate" type="date">
+    <div class="row"><button id="addExp">Добавить расход</button></div>
+  </div>
+  <div class="card"><div class="mu">Последние расходы</div><div id="expList"></div></div>
+</section>
+</main>
+
+<nav>
+  <button data-t="home" class="on">Главная</button>
+  <button data-t="fin">Финансы</button>
+  <button data-t="exp">Расходы</button>
+</nav>
+
+<script>
+const KEY="taxi-solo-v1";
+let S={shifts:[],exp:[],goal:null,active:null};
+const TG=window.Telegram&&Telegram.WebApp,CS=TG&&TG.CloudStorage&&TG.initData?TG.CloudStorage:null;
+if(TG){try{TG.ready();TG.expand()}catch(e){}}
+let chunks=0;
+function localLoad(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return null}
+function load(cb){
+  const done=o=>{if(o)S=Object.assign(S,o);cb()};
+  if(!CS)return done(localLoad());
+  try{
+    CS.getItem("n",(err,n)=>{
+      n=parseInt(n)||0;chunks=n;
+      if(err||!n)return done(localLoad());
+      const keys=Array.from({length:n},(_,i)=>"d"+i);
+      CS.getItems(keys,(e2,vals)=>{
+        if(e2||!vals)return done(localLoad());
+        try{done(JSON.parse(keys.map(k=>vals[k]||"").join("")))}catch(e){done(localLoad())}
+      });
+    });
+  }catch(e){done(localLoad())}
+}
+function save(){
+  const j=JSON.stringify(S);
+  try{localStorage.setItem(KEY,j)}catch(e){}
+  if(!CS)return;
+  try{
+    const parts=j.match(/[\s\S]{1,3000}/g)||[];
+    parts.forEach((p,i)=>CS.setItem("d"+i,p));
+    CS.setItem("n",String(parts.length));
+    if(chunks>parts.length)CS.removeItems(Array.from({length:chunks-parts.length},(_,i)=>"d"+(parts.length+i)));
+    chunks=parts.length;
+  }catch(e){}
+}
+const $=id=>document.getElementById(id);
+const money=n=>(isFinite(n)?n:0).toFixed(2).replace(".",",")+" Br";
+const iso=d=>{const x=new Date(d);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
+const today=()=>iso(Date.now());
+const day=ms=>new Date(ms).toLocaleDateString("ru-RU");
+let period="month";
+
+function setPeriod(p){
+  period=p;const t=new Date();
+  if(p==="week"){const d=(t.getDay()+6)%7;const s=new Date(t);s.setDate(t.getDate()-d);$("from").value=iso(s);$("to").value=today()}
+  if(p==="month"){$("from").value=iso(new Date(t.getFullYear(),t.getMonth(),1));$("to").value=today()}
+  renderFin();
+}
+function inRange(ts,f,t){const d=iso(ts);return d>=f&&d<=t}
+
+function renderHome(){
+  $("shiftState").textContent=S.active?"Смена идёт с "+new Date(S.active.start).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}):"Смена сейчас не открыта";
+  const g=S.goal,gc=$("goalCard");
+  if(g){
+    const net=S.shifts.filter(s=>s.end>=g.from).reduce((a,s)=>a+s.rev,0)-S.exp.filter(e=>e.ts>=g.from).reduce((a,e)=>a+e.sum,0);
+    const left=Math.max(g.sum-net,0);
+    const days=Math.max(Math.ceil((new Date(g.to+"T23:59:59")-Date.now())/864e5),1);
+    gc.innerHTML='<div class="mu">ЦЕЛЬ</div><div class="big">'+money(left/days)+' в день</div><div class="mu">Осталось '+money(left)+' из '+money(g.sum)+' · дней: '+days+'</div><div class="row"><button id="editGoal">Изменить цель</button></div>';
+  }else{
+    gc.innerHTML='<div class="mu">ЦЕЛЬ</div><div class="big">Поставьте цель по доходу</div><div class="mu">Укажите сумму и срок — приложение рассчитает, сколько нужно зарабатывать в день.</div><div class="row"><button id="editGoal">Поставить цель</button></div>';
+  }
+  $("editGoal").onclick=()=>{
+    const s=parseFloat(prompt("Сумма цели, Br",g?g.sum:""));if(!(s>0))return;
+    const t=prompt("Срок (ГГГГ-ММ-ДД)",g?g.to:iso(Date.now()+30*864e5));if(!/^\d{4}-\d{2}-\d{2}$/.test(t||""))return;
+    S.goal={sum:s,to:t,from:Date.now()};save();renderHome();
+  };
+  const sc=$("shiftCard");
+  if(S.active){
+    sc.innerHTML='<label>Выручка за смену, Br</label><input id="srev" type="number" inputmode="decimal" step="0.01" placeholder="0,00"><label>Пробег за смену, км</label><input id="skm" type="number" inputmode="decimal" placeholder="0"><div class="row"><button id="endShift">Закончить смену</button></div>';
+    $("endShift").onclick=()=>{
+      const rev=parseFloat($("srev").value)||0,km=parseFloat($("skm").value)||0;
+      S.shifts.push({id:Date.now(),start:S.active.start,end:Date.now(),rev,km});S.active=null;save();renderAll();
+    };
+  }else{
+    sc.innerHTML='<div class="row"><button id="startShift">Начать смену</button></div>';
+    $("startShift").onclick=()=>{S.active={start:Date.now()};save();renderAll()};
+  }
+}
+
+function renderFin(){
+  document.querySelectorAll("[data-p]").forEach(b=>{b.style.background=b.dataset.p===period?"var(--ac)":"";b.style.color=b.dataset.p===period?"var(--on)":""});
+  const f=$("from").value,t=$("to").value;
+  const sh=S.shifts.filter(s=>inRange(s.end,f,t)),ex=S.exp.filter(e=>inRange(e.ts,f,t));
+  const rev=sh.reduce((a,s)=>a+s.rev,0),exp=ex.reduce((a,e)=>a+e.sum,0),net=rev-exp;
+  const km=sh.reduce((a,s)=>a+s.km,0),days=new Set(sh.map(s=>iso(s.end))).size;
+  $("rev").textContent=money(rev);$("exp").textContent=money(exp);$("net").textContent=money(net);
+  $("mar").textContent=(rev?Math.round(net/rev*100):0)+"%";
+  $("perDay").textContent=money(days?net/days:0);$("perShift").textContent=money(sh.length?net/sh.length:0);$("perKm").textContent=money(km?net/km:0);
+  const h=$("hist");h.innerHTML="";
+  if(!sh.length)h.innerHTML='<div class="line mu">Пока нет смен</div>';
+  sh.slice().reverse().forEach(s=>{
+    const d=document.createElement("div");d.className="line";
+    const a=document.createElement("span");a.textContent=day(s.end)+" · "+s.km+" км";
+    const b=document.createElement("b");b.textContent=money(s.rev);d.append(a,b);h.append(d);
+  });
+}
+
+function renderExp(){
+  const l=$("expList");l.innerHTML="";
+  if(!S.exp.length)l.innerHTML='<div class="line mu">Пока пусто</div>';
+  S.exp.slice().reverse().slice(0,30).forEach(e=>{
+    const d=document.createElement("div");d.className="line";
+    const a=document.createElement("span");a.textContent=day(e.ts)+" · "+e.cat;
+    const b=document.createElement("b");b.className="neg";b.textContent="−"+money(e.sum);
+    const x=document.createElement("span");x.textContent="✕";x.style.cursor="pointer";x.onclick=()=>{S.exp=S.exp.filter(q=>q.id!==e.id);save();renderAll()};
+    const r=document.createElement("span");r.style.display="flex";r.style.gap="12px";r.append(b,x);d.append(a,r);l.append(d);
+  });
+}
+
+$("addExp").onclick=()=>{
+  const sum=parseFloat($("esum").value);if(!(sum>0))return;
+  const ts=new Date($("edate").value+"T12:00:00").getTime()||Date.now();
+  S.exp.push({id:Date.now(),cat:$("cat").value,sum,ts});save();$("esum").value="";renderAll();
+};
+document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>setPeriod(b.dataset.p));
+$("from").onchange=$("to").onchange=()=>{period="custom";renderFin()};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+  ["home","fin","exp"].forEach(k=>$("v-"+k).classList.toggle("hide",k!==b.dataset.t));
+  scrollTo(0,0);
+});
+function renderAll(){renderHome();renderFin();renderExp()}
+load(()=>{$("edate").value=today();setPeriod("month");renderAll()});
+</script>
+</body>
+</html>
